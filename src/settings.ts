@@ -1,5 +1,5 @@
-import { PluginSettingTab, type SettingDefinitionItem } from 'obsidian';
-import { sponsorsSettingItems } from './license/github-obsidian';
+import { PluginSettingTab, type SettingDefinitionItem, type Setting } from 'obsidian';
+import { sponsorsSettingItems, proNoticeKind, renderProValueCard } from './license/github-obsidian';
 import { PRO_UI, isPro } from './pro';
 import type BasesReadOnlyPlugin from './main';
 import { helloSettingItems } from './hello/settings';
@@ -13,6 +13,7 @@ export class BasesReadOnlySettingTab extends PluginSettingTab {
 
 	productSettingDefinitions(): SettingDefinitionItem[] {
 		return [
+			{ name: 'Pro catalog value', visible: () => !this.plugin.pro || proNoticeKind(this.plugin.pro) === 'pitch', render: (setting: Setting) => { setting.settingEl.empty(); renderProValueCard(setting.settingEl, { pluginId: 'bases-read-only', surface: 'settings', detail: PRO_UI.proSummary }); } },
 			{ name: 'Locked bases', desc: this.plugin.settings.locked.length ? this.plugin.settings.locked.join(', ') : 'No manual locks. Use the command or a base file menu to add a lock.' },
 			{ name: 'Lock rules (Pro)', desc: 'One folder or glob per line. Example: Archive/**.base. Rules apply while Pro is on.', control: { type: 'textarea', key: 'rulesText', rows: 3, defaultValue: '', placeholder: 'Archive/**.base', disabled: !isPro() } },
 			{ name: 'Editable properties (Pro)', desc: 'Property names, separated by commas. Only cells with a known property can use this list. Drags and view changes stay blocked.', control: { type: 'text', key: 'editableText', defaultValue: '', placeholder: 'done, priority', disabled: !isPro() } },
