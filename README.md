@@ -85,9 +85,16 @@ The plugin options show the manual lock paths, Pro rules, editable property name
 
 It reduces accidental changes through supported Bases controls. It does not stop an external editor, sync service or another plugin from writing notes or base files. Disable this plugin and the UI guard is removed.
 
-### What was not tested?
+## NoteMods Pro
 
-Real iOS and Android touch interactions, third-party kanban layouts, custom themes, pop-out windows, hover previews, screen readers, large vaults and sync between devices were not tested. App tests ran on macOS with a local sponsor reply. Linux CI, live GitHub sign-in, payments, input method editors and mouse wheel steps in a focused number cell were not checked. Native Kanban needs Obsidian 1.14 or later. A third-party kanban view can use different DOM classes. Bases classes are not a documented API; an Obsidian update can require selector changes.
+One sponsorship unlocks Pro in this plugin and across the full NoteMods collection. Lock in the $15 lifetime tier on [GitHub Sponsors](https://github.com/sponsors/theluckystrike) before December 31, when the lifetime price moves from $15 to $29.
+
+| Plan | Price | Included |
+| --- | --- | --- |
+| Free | $0 | Core features with no account required |
+| NoteMods Pro | $5 monthly or $15 lifetime through Dec 31 ($29 after) | All Pro features in this plugin and every NoteMods plugin |
+
+Explore the [NoteMods starter vault](https://notemods.com/starter-vault/) or use the [quick install guide](https://notemods.com/install-now/) to get set up in minutes.
 
 ## Payment, account and network
 
