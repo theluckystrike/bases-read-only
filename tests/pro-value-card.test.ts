@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { Setting } from 'obsidian';
 import { App } from 'obsidian-test-mocks/obsidian';
-import { PRO_VALUE_HEADLINE } from '../src/license/github-obsidian';
+import {
+	PRO_BRAT_CTA_TEXT,
+	PRO_BRAT_INSTALL_URL,
+	PRO_SPONSOR_CHECKOUT_URL,
+	PRO_VALUE_ACTIVATION_NOTE,
+	PRO_VALUE_COMPARE_CTA_TEXT,
+	PRO_VALUE_CTA_TEXT,
+	PRO_VALUE_HEADLINE,
+} from '../src/license/github-obsidian';
 import BasesReadOnlyPlugin from '../src/main';
 import { BasesReadOnlySettingTab } from '../src/settings';
 import manifest from '../manifest.json';
@@ -28,8 +36,19 @@ describe('ProValueCard in settings', () => {
 		const setting = new Setting(document.createElement('div'));
 		row.render(setting, {} as never);
 		expect(setting.settingEl.textContent).toContain(PRO_VALUE_HEADLINE);
+		const primary = setting.settingEl.querySelector<HTMLAnchorElement>('a.pf-pro-value-card-cta-primary');
+		expect(primary?.getAttribute('href')).toBe(PRO_SPONSOR_CHECKOUT_URL);
+		expect(primary?.textContent).toBe(PRO_VALUE_CTA_TEXT);
 		const link = setting.settingEl.querySelector<HTMLAnchorElement>('a.pf-pro-value-card-cta');
 		expect(link?.getAttribute('href')).toBe('https://notemods.com/pro/go?p=bases-read-only&s=settings');
+		expect(link?.textContent).toBe(PRO_VALUE_COMPARE_CTA_TEXT);
+		const brat = setting.settingEl.querySelector<HTMLAnchorElement>('a.pf-pro-value-card-brat');
+		expect(brat?.getAttribute('href')).toBe(PRO_BRAT_INSTALL_URL);
+		expect(brat?.textContent).toBe(PRO_BRAT_CTA_TEXT);
+		const features = setting.settingEl.querySelectorAll('ul.pf-pro-value-card-features li');
+		expect(features.length).toBe(3);
+		const note = setting.settingEl.querySelector('.pf-pro-value-card-note');
+		expect(note?.textContent).toBe(PRO_VALUE_ACTIVATION_NOTE);
 
 		plugin.pro = fakePro(true) as never;
 		expect(row.visible()).toBe(false);
