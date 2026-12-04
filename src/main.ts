@@ -1,4 +1,4 @@
-import { FileView, Notice, Platform, Plugin, TFile, getLinkpath } from 'obsidian';
+import { FileView, Notice, Platform, Plugin, TFile, getLinkpath, normalizePath } from 'obsidian';
 import type { SponsorsManager } from './license/index';
 import { createGitHubSponsors } from './license/github-obsidian';
 import { SPONSORS, bindPro, isPro, onProChange, resetPro, proNotice } from './pro';
@@ -75,6 +75,9 @@ export default class BasesReadOnlyPlugin extends Plugin {
 		this.popupPaths.clear();
 		for (const el of this.marked) { el.removeAttribute(PATH_ATTR); el.removeClass(LOCK_CLASS); }
 		this.marked.clear();
+		this.pro = null;
+		this.tab = null;
+		this.badge = null;
 		resetPro();
 	}
 	locked(path: string): boolean { return isLocked(this.settings, path, isPro()); }
@@ -86,13 +89,16 @@ export default class BasesReadOnlyPlugin extends Plugin {
 	}
 	async saveAndRefresh(updateTab = false): Promise<void> { this.settings = normalizeSettings(this.settings); this.refresh(); await this.saveSettings(); if (updateTab) this.tab?.update(); }
 	async toggle(path: string): Promise<void> {
-		if (!path.endsWith('.base')) return;
-		if (this.locked(path) && !this.settings.locked.includes(path)) { new Notice('A rule or kiosk mode keeps this base locked. Change the plugin options first.'); return; }
-		this.settings = toggleLocked(this.settings, path);
+		if (this.stopped) return;
+		const cleanPath = normalizePath(path.replace(/^\uFEFF/, '').trim());
+		if (!cleanPath.endsWith('.base')) return;
+		if (this.locked(cleanPath) && !this.settings.locked.includes(cleanPath)) { new Notice('A rule or kiosk mode keeps this base locked. Change the plugin options first.'); return; }
+		this.settings = toggleLocked(this.settings, cleanPath);
 		await this.saveAndRefresh(true);
-		new Notice(this.locked(path) ? `Locked ${path}. A rule or kiosk mode can keep a base locked.` : `Unlocked ${path}.`);
+		new Notice(this.locked(cleanPath) ? `Locked ${cleanPath}. A rule or kiosk mode can keep a base locked.` : `Unlocked ${cleanPath}.`);
 	}
 	async setKiosk(on: boolean): Promise<void> {
+		if (this.stopped) return;
 		if (on && !isPro()) { proNotice('Kiosk mode needs pro.'); return; }
 		this.settings = { ...this.settings, kiosk: on };
 		await this.saveAndRefresh();
@@ -140,7 +146,7 @@ export default class BasesReadOnlyPlugin extends Plugin {
 	}
 	private mark(el: HTMLElement, path: string): void { if (el.getAttribute(PATH_ATTR) !== path) el.setAttribute(PATH_ATTR, path); el.toggleClass(LOCK_CLASS, this.locked(path)); this.marked.add(el); }
 	private markEmbed(el: HTMLElement, source: string): void {
-		const link = getLinkpath((el.getAttribute('src') ?? '').split('|')[0] ?? '');
+		const link = getLinkpath((el.getAttribute('src') ?? '').split('|')[0] ?? '').trim();
 		if (!link.endsWith('.base')) return;
 		const file = this.app.metadataCache.getFirstLinkpathDest(link, source);
 		if (file?.extension === 'base') this.mark(el, file.path);
@@ -153,6 +159,7 @@ export default class BasesReadOnlyPlugin extends Plugin {
 		this.docs.set(doc, observer);
 	}
 	private capture(event: Event): void {
+		if (this.stopped) return;
 		// The tag test also accepts elements from a popout document.
 		const node = event.target as Node | null;
 		const target = node?.nodeType === 1 ? node as Element : node?.parentElement;

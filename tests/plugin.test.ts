@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from 'obsidian-test-mocks/obsidian';
 import BasesReadOnlyPlugin from '../src/main';
-import { normalizeSettings, removeLocked, renameLocked, shouldBlock } from '../src/policy';
+import { isLocked, matchesRule, normalizeSettings, removeLocked, renameLocked, shouldBlock, toggleLocked } from '../src/policy';
 import { attemptOf, propertyOf } from '../src/guard';
 import { bindPro, isPro, onProChange, resetPro, SPONSORS } from '../src/pro';
 import { BasesReadOnlySettingTab } from '../src/settings';
@@ -166,5 +166,54 @@ describe('audit fixes', () => {
 		p.refresh();
 		expect(internals.docs.has(closed)).toBe(false);
 		p.onunload();
+	});
+});
+
+describe('defensive edge cases', () => {
+	it('normalizes Windows paths, UTF-8 BOM, and duplicate entries across policy helpers', () => {
+		const settings = normalizeSettings({
+			locked: ['\uFEFFArchive\\Old.base', 'Archive/Old.base'],
+			rules: ['Archive/', '\uFEFFArchive\\', '   '],
+			editable: ['note.done', 'done', '\uFEFFpriority '],
+			kiosk: false,
+		});
+		expect(settings).toEqual({ locked: ['Archive/Old.base'], rules: ['Archive'], editable: ['done', 'priority'], kiosk: false });
+		expect(isLocked(settings, 'Archive\\Old.base', false)).toBe(true);
+		expect(matchesRule('Archive\\Deep\\Item.base', 'Archive\\**.base')).toBe(true);
+		expect(matchesRule('Archive/Old.base', '   ')).toBe(false);
+		expect(toggleLocked(settings, 'Archive\\Old.base').locked).toEqual([]);
+		expect(renameLocked(settings, 'Archive\\Old.base', 'Archive\\Old.base')).toBe(settings);
+		expect(renameLocked(settings, 'Archive\\', 'Vault\\').locked).toEqual(['Vault/Old.base']);
+		expect(removeLocked(settings, 'Archive\\').locked).toEqual([]);
+	});
+	it('ignores empty data-property attributes and falls back to the table header', () => {
+		const root = document.body.createDiv({ attr: { 'data-brl-path': 'Projects.base' } });
+		const view = root.createDiv({ cls: 'bases-view' });
+		view.createDiv({ cls: 'bases-thead' }).createDiv({ cls: 'bases-th', attr: { 'data-property': ' note.done ' } });
+		const cell = view.createDiv({ cls: 'bases-tbody' }).createDiv({ cls: 'bases-tr' }).createDiv({ cls: 'bases-td', attr: { 'data-property': '   ' } });
+		expect(propertyOf(cell, root)).toBe('note.done');
+	});
+	it('handles CRLF, UTF-8 BOM, and null values in setting controls', async () => {
+		bindPro({ isPro: () => true, onChange: () => () => undefined } as never);
+		const p = plugin(); vi.spyOn(p, 'saveData').mockResolvedValue();
+		const tab = new BasesReadOnlySettingTab(p.app, p);
+		await tab.setControlValue('rulesText', '\uFEFFArchive/**.base\r\nClients/**.base\r\n');
+		expect(p.settings.rules).toEqual(['Archive/**.base', 'Clients/**.base']);
+		await tab.setControlValue('editableText', '\uFEFFdone,\r\npriority');
+		expect(p.settings.editable).toEqual(['done', 'priority']);
+		await tab.setControlValue('rulesText', null);
+		expect(p.settings.rules).toEqual([]);
+	});
+	it('ignores capture and toggle calls after plugin unload', async () => {
+		const p = plugin(); p.settings.locked = ['Projects.base'];
+		const saveSpy = vi.spyOn(p, 'saveData').mockResolvedValue();
+		const root = document.body.createDiv({ attr: { 'data-brl-path': 'Projects.base' }, cls: 'brl-locked' });
+		const cell = root.createDiv({ cls: 'bases-view' }).createDiv({ cls: 'bases-td' });
+		p.onunload();
+		const e = new MouseEvent('dblclick', { bubbles: true, cancelable: true });
+		(p as unknown as { capture(ev: Event): void }).capture(e);
+		expect(e.defaultPrevented).toBe(false);
+		await p.toggle('Projects.base');
+		expect(saveSpy).not.toHaveBeenCalled();
 	});
 });

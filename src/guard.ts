@@ -7,17 +7,19 @@ export function propertyOf(target: Element, root: Element): string | undefined {
 	if (!cell || !root.contains(cell)) return undefined;
 	for (const attr of DOM.propertyAttrs) {
 		const el = target.closest(`[${attr}]`);
-		if (el && root.contains(el)) return el.getAttribute(attr) ?? undefined;
-		const value = cell.getAttribute(attr);
+		const elValue = el && root.contains(el) ? el.getAttribute(attr)?.trim() : undefined;
+		if (elValue) return elValue;
+		const value = cell.getAttribute(attr)?.trim();
 		if (value) return value;
 	}
 	const row = cell.parentElement;
 	if (!row?.matches(DOM.row)) return undefined;
 	const index = Array.from(row.children).indexOf(cell);
+	if (index < 0) return undefined;
 	const header = root.querySelectorAll(DOM.header)[index];
 	if (!header) return undefined;
 	for (const attr of DOM.propertyAttrs) {
-		const value = header.getAttribute(attr);
+		const value = header.getAttribute(attr)?.trim();
 		if (value) return value;
 	}
 	return undefined;

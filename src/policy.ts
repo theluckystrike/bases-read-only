@@ -7,21 +7,29 @@ export interface LockSettings {
 	kiosk: boolean;
 }
 
-const strings = (value: unknown): string[] => Array.isArray(value) ? [...new Set(value.filter((v): v is string => typeof v === 'string').map((v) => v.trim()).filter(Boolean))] : [];
+const cleanText = (value: string): string => value.replace(/^\uFEFF/, '').trim();
+const cleanVaultPath = (value: string): string => {
+	const text = cleanText(value);
+	return text ? normalizePath(text) : '';
+};
+const strings = (value: unknown): string[] => Array.isArray(value) ? [...new Set(value.filter((v): v is string => typeof v === 'string').map(cleanText).filter(Boolean))] : [];
 export function normalizeSettings(value: unknown): LockSettings {
 	const s = (value && typeof value === 'object' ? value : {}) as Partial<LockSettings>;
 	return {
-		locked: [...new Set(strings(s.locked).map(normalizePath).filter((p) => p.endsWith('.base')))],
-		rules: strings(s.rules).map(normalizePath),
-		editable: strings(s.editable).map((p) => p.startsWith('note.') ? p.slice(5) : p),
+		locked: [...new Set(strings(s.locked).map(cleanVaultPath).filter((p) => p.endsWith('.base')))],
+		rules: [...new Set(strings(s.rules).map(cleanVaultPath).filter(Boolean))],
+		editable: [...new Set(strings(s.editable).map((p) => p.startsWith('note.') ? p.slice(5).trim() : p).filter(Boolean))],
 		kiosk: s.kiosk === true,
 	};
 }
 
 /** Supported glob tokens: * within a folder, ** across folders, and ? for one character. */
 export function matchesRule(path: string, rule: string): boolean {
-	if (!path.endsWith('.base') || !rule) return false;
-	let pattern = normalizePath(rule);
+	const normalizedPath = cleanVaultPath(path);
+	const cleanRule = cleanText(rule);
+	if (!normalizedPath.endsWith('.base') || !cleanRule) return false;
+	let pattern = normalizePath(cleanRule);
+	if (!pattern) return false;
 	if (!/[?*]/.test(pattern) && !pattern.endsWith('.base')) pattern += '/**';
 	let rx = '^';
 	for (let i = 0; i < pattern.length; i++) {
@@ -34,25 +42,30 @@ export function matchesRule(path: string, rule: string): boolean {
 		else if (ch === '?') rx += '[^/]';
 		else rx += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	}
-	return new RegExp(rx + '$').test(normalizePath(path));
+	return new RegExp(rx + '$').test(normalizedPath);
 }
 
 export function isLocked(s: LockSettings, path: string, pro: boolean): boolean {
-	return path.endsWith('.base') && (s.locked.includes(path) || (pro && (s.kiosk || s.rules.some((rule) => matchesRule(path, rule)))));
+	const normalizedPath = cleanVaultPath(path);
+	return normalizedPath.endsWith('.base') && (s.locked.includes(normalizedPath) || (pro && (s.kiosk || s.rules.some((rule) => matchesRule(normalizedPath, rule)))));
 }
 export function toggleLocked(s: LockSettings, path: string): LockSettings {
-	if (!path.endsWith('.base')) return s;
-	return { ...s, locked: s.locked.includes(path) ? s.locked.filter((p) => p !== path) : [...s.locked, path] };
+	const normalizedPath = cleanVaultPath(path);
+	if (!normalizedPath.endsWith('.base')) return s;
+	return { ...s, locked: s.locked.includes(normalizedPath) ? s.locked.filter((p) => p !== normalizedPath) : [...s.locked, normalizedPath] };
 }
-const under = (p: string, path: string) => p === path || p.startsWith(path + '/');
+const under = (p: string, path: string) => Boolean(path) && (p === path || p.startsWith(path + '/'));
 /** Returns the same object when no lock moves, so the caller can skip the save. */
 export function renameLocked(s: LockSettings, oldPath: string, newPath: string): LockSettings {
-	if (!s.locked.some((p) => under(p, oldPath))) return s;
-	return { ...s, locked: [...new Set(s.locked.map((p) => under(p, oldPath) ? newPath + p.slice(oldPath.length) : p))].filter((p) => p.endsWith('.base')) };
+	const from = cleanVaultPath(oldPath);
+	const to = cleanVaultPath(newPath);
+	if (!from || !to || from === to || !s.locked.some((p) => under(p, from))) return s;
+	return { ...s, locked: [...new Set(s.locked.map((p) => under(p, from) ? to + p.slice(from.length) : p))].filter((p) => p.endsWith('.base')) };
 }
 /** Removes the lock of a deleted base, or of each base below a deleted folder. */
 export function removeLocked(s: LockSettings, path: string): LockSettings {
-	return s.locked.some((p) => under(p, path)) ? { ...s, locked: s.locked.filter((p) => !under(p, path)) } : s;
+	const target = cleanVaultPath(path);
+	return target && s.locked.some((p) => under(p, target)) ? { ...s, locked: s.locked.filter((p) => !under(p, target)) } : s;
 }
 
 export interface EditAttempt {
@@ -76,7 +89,7 @@ export function shouldBlock(s: LockSettings, path: string, pro: boolean, e: Edit
 	if (e.zone === 'link' && e.type === 'keydown' && ['Enter', ' '].includes(e.key ?? '')) return false;
 	if (e.zone === 'toolbar') return true;
 	if (e.zone === 'drag' && (e.type === 'pointerdown' || e.type === 'mousedown' || e.type === 'touchstart')) return true;
-	if (pro && e.property && s.editable.includes(e.property.replace(/^note\./, ''))) return false;
+	if (pro && e.property && s.editable.includes(e.property.trim().replace(/^note\./, ''))) return false;
 	if (e.type === 'keydown') {
 		const key = e.key ?? '';
 		if (e.stepper && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(key)) return true;
